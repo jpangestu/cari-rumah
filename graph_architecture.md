@@ -1,0 +1,28 @@
+# Compiled LangGraph Architecture
+
+```mermaid
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	parse_intent_node(parse_intent_node)
+	check_cache_node(check_cache_node)
+	ingest_listings_node(ingest_listings_node)
+	query_db_node(query_db_node)
+	generate_response_node(generate_response_node)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> parse_intent_node;
+	check_cache_node -.-> ingest_listings_node;
+	check_cache_node -.-> query_db_node;
+	ingest_listings_node --> query_db_node;
+	parse_intent_node --> check_cache_node;
+	query_db_node --> generate_response_node;
+	generate_response_node --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
+
+```
