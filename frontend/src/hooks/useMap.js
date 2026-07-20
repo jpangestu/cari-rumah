@@ -23,6 +23,11 @@ export function useMap({ properties, selectedProperty, recommendedIds, onMarkerC
 
     mapInstanceRef.current = map;
 
+    // Force map to recalculate its bounds inside the mini container
+    setTimeout(() => {
+      map.invalidateSize();
+    }, 200);
+
     return () => {
       map.remove();
       mapInstanceRef.current = null;
@@ -33,6 +38,9 @@ export function useMap({ properties, selectedProperty, recommendedIds, onMarkerC
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map) return;
+
+    // Re-invalidate size to keep strictly within top 35vh pane
+    map.invalidateSize();
 
     // Clear old markers
     Object.values(markersRef.current).forEach(marker => marker.remove());
@@ -72,6 +80,7 @@ export function useMap({ properties, selectedProperty, recommendedIds, onMarkerC
   // Fly to selected property
   useEffect(() => {
     if (selectedProperty && selectedProperty.latitude && selectedProperty.longitude && mapInstanceRef.current) {
+      mapInstanceRef.current.invalidateSize();
       mapInstanceRef.current.flyTo([selectedProperty.latitude, selectedProperty.longitude], 14, {
         duration: 1.2
       });

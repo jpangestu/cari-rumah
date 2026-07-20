@@ -28,7 +28,7 @@ export default function PropertyHeader({ property }) {
 
       <div className="property-meta">
         <div>🔑 Sertifikat: <strong>{property.certificate || 'Tidak Disebutkan'}</strong></div>
-        {property.electricity_watts && <div>⚡ Listrik: <strong>{property.electricity_watts} Watt</strong></div>}
+        {Boolean(property.electricity_watts) && property.electricity_watts > 0 && <div>⚡ Listrik: <strong>{property.electricity_watts} Watt</strong></div>}
         {property.furnishing && <div>🛋️ Furnitur: <strong>{property.furnishing}</strong></div>}
         {property.agent_name && <div>👤 Agen: <strong>{property.agent_name} {property.agency_name ? `(${property.agency_name})` : ''}</strong></div>}
         <div style={{ marginTop: '8px' }}>

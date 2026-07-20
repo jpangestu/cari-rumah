@@ -1,23 +1,23 @@
-import React from 'react';
-import { Home, Shield, Droplets, MapPin } from 'lucide-react';
+import React from "react";
+import { Home, Shield, Droplets, MapPin } from "lucide-react";
 
 const prompts = [
   {
     icon: MapPin,
-    text: "Cari rumah di Depok dekat stasiun di bawah 2 Miliar"
+    text: "Cari rumah di Depok dekat stasiun di bawah 2 Miliar",
   },
   {
     icon: Droplets,
-    text: "Rumah bebas banjir di Bogor dengan sertifikat SHM"
+    text: "Rumah bebas banjir di Bogor dengan sertifikat SHM",
   },
   {
     icon: Shield,
-    text: "Properti dengan sertifikat SHM dan IMB lengkap"
+    text: "Properti dengan sertifikat SHM dan IMB lengkap",
   },
   {
     icon: Home,
-    text: "Rumah 3 kamar dekat sekolah dan rumah sakit"
-  }
+    text: "Rumah 3 kamar dekat sekolah dan rumah sakit di JakSel",
+  },
 ];
 
 export default function SuggestedPrompts({ onSelectPrompt }) {

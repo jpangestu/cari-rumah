@@ -42,5 +42,22 @@ export function useChat() {
     }
   }, [loading]);
 
-  return { messages, input, setInput, loading, sendMessage };
+  const clearMessages = useCallback(() => {
+    setMessages([
+      {
+        sender: 'agent',
+        text: 'Halo! Saya adalah Asisten Lingkungan & Properti Anda. Tuliskan kriteria rumah yang Anda cari (misal: "Cari rumah di Bogor dekat stasiun di bawah 2 Miliar" atau "Cari rumah bebas banjir di Depok dekat sekolah"), dan saya akan mencarikannya untuk Anda!'
+      }
+    ]);
+    setInput('');
+  }, []);
+
+  return {
+    messages,
+    input,
+    setInput,
+    loading,
+    sendMessage,
+    clearMessages
+  };
 }
