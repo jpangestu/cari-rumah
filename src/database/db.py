@@ -12,7 +12,7 @@ def get_db_connection() -> sqlite3.Connection:
     Establishes and returns an SQLite connection.
     Enforces foreign keys support.
     """
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=15.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
@@ -30,6 +30,9 @@ def initialize_database():
     cursor = conn.cursor()
     
     try:
+        # Enable WAL mode for better concurrent read/write performance
+        cursor.execute("PRAGMA journal_mode = WAL;")
+        
         # 1. Create Listings table
         cursor.execute("""
         CREATE TABLE IF NOT EXISTS listings (

@@ -33,19 +33,21 @@ def handle_chat_message(req: ChatRequest):
     Receives user chat prompt, extracts filters, resolves matches,
     scrapes on cache misses, and returns recommendation response.
     """
-    response_text, matching_ids = chat_agent.process_message(req.message)
+    response_text, matching_ids, recommended_ids = chat_agent.process_message(req.message)
     return {
         "response_text": response_text,
-        "matching_ids": matching_ids
+        "matching_ids": matching_ids,
+        "recommended_ids": recommended_ids
     }
 
 
 @app.get("/api/properties")
-def get_properties():
+def get_properties(skip: int = 0, limit: int = 1000):
     """
     Returns all cached property listings joined with their coordinates and environment scorecards.
+    Supports pagination via skip and limit.
     """
-    raw_properties = get_all_properties()
+    raw_properties = get_all_properties(limit=limit, offset=skip)
     properties_json = []
     
     for detail, report in raw_properties:

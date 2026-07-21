@@ -4,19 +4,19 @@ import { Home, Shield, Droplets, MapPin } from "lucide-react";
 const prompts = [
   {
     icon: MapPin,
-    text: "Cari rumah di Depok dekat stasiun di bawah 2 Miliar",
+    text: "Cari rumah di Jakarta Selatan dekat stasiun di bawah 2 Miliar",
   },
   {
     icon: Droplets,
-    text: "Rumah bebas banjir di Bogor dengan sertifikat SHM",
+    text: "Rumah bebas banjir di Jakarta Utara dengan sertifikat sertifikat SHM dan IMB",
   },
   {
     icon: Shield,
-    text: "Properti dengan sertifikat SHM dan IMB lengkap",
+    text: "Carikan rumah di JakTim dengan luas tanah minimal 120m2",
   },
   {
     icon: Home,
-    text: "Rumah 3 kamar dekat sekolah dan rumah sakit di JakSel",
+    text: "Rumah 3 kamar dekat sekolah dan rumah sakit di Jakarta Barat",
   },
 ];
 

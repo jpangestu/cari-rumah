@@ -1,14 +1,15 @@
-import React from 'react';
-import PropertyCard from './PropertyCard';
-import { Home } from 'lucide-react';
+import React from "react";
+import PropertyCard from "./PropertyCard";
+import { Home } from "lucide-react";
 
-export default function PropertyList({ 
-  properties, 
-  recommendedIds, 
-  selectedProperty, 
+export default function PropertyList({
+  properties,
+  recommendedIds,
+  selectedProperty,
   onPropertyClick,
   isCollapsed,
-  loading 
+  loading,
+  error,
 }) {
   if (isCollapsed) return null;
 
@@ -23,8 +24,6 @@ export default function PropertyList({
 
   return (
     <div className="property-list">
-
-      
       <div className="property-list-content">
         {loading ? (
           [1, 2, 3, 4, 5, 6].map((i) => (
@@ -37,6 +36,11 @@ export default function PropertyList({
               </div>
             </div>
           ))
+        ) : error ? (
+          <div className="property-list-empty" style={{ color: "#ff4d4f" }}>
+            <Home size={48} />
+            <p>Koneksi Backend Gagal</p>
+          </div>
         ) : sortedProperties.length === 0 ? (
           <div className="property-list-empty">
             <Home size={48} />
@@ -44,7 +48,7 @@ export default function PropertyList({
             <span>Try searching for properties using the chat</span>
           </div>
         ) : (
-          sortedProperties.map(property => (
+          sortedProperties.map((property) => (
             <PropertyCard
               key={property.id}
               property={property}

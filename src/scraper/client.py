@@ -76,16 +76,11 @@ def _fetch_with_page(page, url, wait_selector, timeout_ms, headless, result):
     if response and response.status != 200:
         logger.warning(f"Request to {url} returned status code {response.status}")
         
-    # If we are in headful mode, wait brief moments for Turnstile verification to finish
-    if not headless:
-        # Sleep briefly to ensure cloudflare challenges complete navigation
-        page.wait_for_timeout(3000)
-        
-    # Wait for specific selector if requested
+    # Wait for specific selector if requested (handles dynamic Turnstile resolution)
     if wait_selector:
         try:
             state = "attached" if "script" in wait_selector else "visible"
-            page.wait_for_selector(wait_selector, state=state, timeout=5000)
+            page.wait_for_selector(wait_selector, state=state, timeout=15000)
         except Exception as e:
             logger.warning(f"Timeout waiting for selector {wait_selector}: {e}")
             

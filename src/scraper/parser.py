@@ -223,8 +223,8 @@ def extract_pois_from_description(description: str) -> List[NearbyPlace]:
         return []
     
     # Pattern to match: <number> <unit> ke/dari/menuju <landmark>
-    # Landmark group matches up to 40 characters excluding newlines, commas, periods, colons, or parentheses.
-    pattern = r'(\d+(?:\.\d+)?)\s*(menit|min|km|meter|m)\s*(?:ke|dari|menuju|ke\s*arah)\s+([^\n\r.,:;()]{3,40})'
+    # Landmark group matches up to 40 alphanumeric characters to avoid catastrophic backtracking.
+    pattern = r'(\d+(?:\.\d+)?)\s*(menit|min|km|meter|m)\s*(?:ke|dari|menuju|ke\s*arah)\s+([a-zA-Z0-9\s-]{3,40})'
     matches = re.findall(pattern, description, re.IGNORECASE)
     
     extracted = []

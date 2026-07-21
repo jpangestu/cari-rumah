@@ -3,6 +3,7 @@ import math
 import time
 import logging
 import requests
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import List, Dict, Any, Tuple, Optional
 from dotenv import load_dotenv
 from src.models.listing import PropertyListingDetail, NearbyPlace
@@ -150,23 +151,33 @@ class LocationPinpointerAgent:
             valid_pois = [p for p in listing.nearby_places if p.distance_meters > 0][:5]
             if len(valid_pois) >= 2:
                 geocoded_pois = []
-                for poi in valid_pois:
-                    coords = self.geocode_place(poi.name, listing.latitude, listing.longitude)
-                    if coords:
-                        poi_lat, poi_lon = coords
-                        dist_from_listing = haversine_distance(listing.latitude, listing.longitude, poi_lat, poi_lon)
-                        reported_dist = poi.distance_meters
-                        
-                        # Filter outliers (geocoded coordinates too far from listing, or distance mismatch)
-                        if dist_from_listing > 5000:
-                            logger.warning(f"POI '{poi.name}' geocoded coords ({poi_lat:.6f}, {poi_lon:.6f}) are too far from approximate location ({listing.latitude:.6f}, {listing.longitude:.6f}) - {dist_from_listing:.1f}m. Skipping as outlier.")
-                            continue
-                        if abs(dist_from_listing - reported_dist) > 2500:
-                            logger.warning(f"POI '{poi.name}' geocoded distance ({dist_from_listing:.1f}m) deviates too much from reported distance ({reported_dist:.1f}m). Skipping as outlier.")
-                            continue
-                            
-                        geocoded_pois.append((coords, poi.distance_meters))
-                        time.sleep(0.2)
+                
+                with ThreadPoolExecutor(max_workers=5) as executor:
+                    future_to_poi = {
+                        executor.submit(self.geocode_place, poi.name, listing.latitude, listing.longitude): poi 
+                        for poi in valid_pois
+                    }
+                    
+                    for future in as_completed(future_to_poi):
+                        poi = future_to_poi[future]
+                        try:
+                            coords = future.result()
+                            if coords:
+                                poi_lat, poi_lon = coords
+                                dist_from_listing = haversine_distance(listing.latitude, listing.longitude, poi_lat, poi_lon)
+                                reported_dist = poi.distance_meters
+                                
+                                # Filter outliers (geocoded coordinates too far from listing, or distance mismatch)
+                                if dist_from_listing > 5000:
+                                    logger.warning(f"POI '{poi.name}' geocoded coords ({poi_lat:.6f}, {poi_lon:.6f}) are too far from approximate location ({listing.latitude:.6f}, {listing.longitude:.6f}) - {dist_from_listing:.1f}m. Skipping as outlier.")
+                                    continue
+                                if abs(dist_from_listing - reported_dist) > 2500:
+                                    logger.warning(f"POI '{poi.name}' geocoded distance ({dist_from_listing:.1f}m) deviates too much from reported distance ({reported_dist:.1f}m). Skipping as outlier.")
+                                    continue
+                                    
+                                geocoded_pois.append((coords, poi.distance_meters))
+                        except Exception as e:
+                            logger.error(f"Error during concurrent geocoding for POI '{poi.name}': {e}")
 
                 if len(geocoded_pois) >= 2:
                     # Run Coordinate Descent / Hill Climbing

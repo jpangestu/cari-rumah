@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import PropertyList from "../properties/PropertyList";
 import FloatingChatDrawer from "../chat/FloatingChatDrawer";
-import { Home, Filter, Sparkles } from "lucide-react";
+import { Home, Filter, Sparkles, ChevronLeft, ChevronRight } from "lucide-react";
 
 export default function LeftMainWorkspace({
   properties = [],
@@ -14,6 +14,10 @@ export default function LeftMainWorkspace({
   onSendMessage,
   loading = false,
   onReset,
+  currentPage,
+  totalPages,
+  onPageChange,
+  error
 }) {
   const [loadingText, setLoadingText] = useState(
     "Agen AI sedang menyisir ribuan listing properti...",
@@ -73,7 +77,7 @@ export default function LeftMainWorkspace({
             >
               {loading
                 ? loadingText
-                : `${properties.length} listing properti ditemukan`}
+                : `${properties.length} listing properti di halaman ini`}
             </span>
           </div>
         </div>
@@ -99,7 +103,37 @@ export default function LeftMainWorkspace({
           selectedProperty={selectedProperty}
           onPropertyClick={onPropertyClick}
           loading={loading}
+          error={error}
         />
+        
+        {/* Pagination Controls */}
+        {!loading && totalPages > 1 && (
+          <div className="pagination-controls" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '1rem', padding: '2rem 0', color: 'var(--text-secondary)' }}>
+            <button 
+              onClick={() => onPageChange(Math.max(1, currentPage - 1))}
+              disabled={currentPage === 1}
+              style={{
+                background: 'var(--bg-card)', border: '1px solid var(--border-color)', color: currentPage === 1 ? 'var(--text-muted)' : 'var(--text-primary)',
+                padding: '8px', borderRadius: '8px', cursor: currentPage === 1 ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center'
+              }}
+            >
+              <ChevronLeft size={20} />
+            </button>
+            <span style={{ fontSize: '0.9rem', fontWeight: 500 }}>
+              Halaman {currentPage} dari {totalPages}
+            </span>
+            <button 
+              onClick={() => onPageChange(Math.min(totalPages, currentPage + 1))}
+              disabled={currentPage === totalPages}
+              style={{
+                background: 'var(--bg-card)', border: '1px solid var(--border-color)', color: currentPage === totalPages ? 'var(--text-muted)' : 'var(--text-primary)',
+                padding: '8px', borderRadius: '8px', cursor: currentPage === totalPages ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center'
+              }}
+            >
+              <ChevronRight size={20} />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Collapsible Floating AI Chat Drawer */}
@@ -109,8 +143,6 @@ export default function LeftMainWorkspace({
         onInputChange={onInputChange}
         onSendMessage={onSendMessage}
         loading={loading}
-        properties={properties}
-        onPropertyClick={onPropertyClick}
       />
     </div>
   );

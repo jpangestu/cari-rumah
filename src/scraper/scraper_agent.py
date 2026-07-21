@@ -108,7 +108,7 @@ class NineNineCoScraperAgent:
             
         # Append page query parameter
         if page > 1:
-            url += f"?page={page}"
+            url += f"?hlmn={page}"
             
         return url
 

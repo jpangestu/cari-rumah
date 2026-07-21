@@ -113,10 +113,11 @@ def save_property_listing(detail: PropertyListingDetail, report: EnvironmentRepo
     finally:
         conn.close()
 
-def get_all_properties() -> List[Tuple[PropertyListingDetail, EnvironmentReport]]:
+def get_all_properties(limit: int = 100, offset: int = 0) -> List[Tuple[PropertyListingDetail, EnvironmentReport]]:
     """
     Fetches all listings and their corresponding environment reports from the database.
     Reconstructs Pydantic model tuples.
+    Uses pagination to prevent memory exhaustion.
     """
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -126,25 +127,30 @@ def get_all_properties() -> List[Tuple[PropertyListingDetail, EnvironmentReport]
         # Select all listings joined with environment reports
         cursor.execute("""
         SELECT * FROM listings l
-        LEFT JOIN environment_reports r ON l.id = r.listing_id;
-        """)
+        LEFT JOIN environment_reports r ON l.id = r.listing_id
+        LIMIT ? OFFSET ?;
+        """, (limit, offset))
         rows = cursor.fetchall()
         
-        # Fetch all POIs in a single query to eliminate N+1 database queries
-        cursor.execute("SELECT listing_id, name, category, distance_meters FROM nearby_places;")
-        poi_rows = cursor.fetchall()
         pois_by_listing = {}
-        for p in poi_rows:
-            lid = p["listing_id"]
-            if lid not in pois_by_listing:
-                pois_by_listing[lid] = []
-            pois_by_listing[lid].append(
-                NearbyPlace(
-                    name=p["name"],
-                    category=p["category"],
-                    distance_meters=p["distance_meters"]
+        if rows:
+            listing_ids = [row["id"] for row in rows]
+            placeholders = ",".join("?" * len(listing_ids))
+            # Fetch POIs only for the current batch of listings to eliminate N+1 queries and memory explosion
+            cursor.execute(f"SELECT listing_id, name, category, distance_meters FROM nearby_places WHERE listing_id IN ({placeholders});", tuple(listing_ids))
+            poi_rows = cursor.fetchall()
+            
+            for p in poi_rows:
+                lid = p["listing_id"]
+                if lid not in pois_by_listing:
+                    pois_by_listing[lid] = []
+                pois_by_listing[lid].append(
+                    NearbyPlace(
+                        name=p["name"],
+                        category=p["category"],
+                        distance_meters=p["distance_meters"]
+                    )
                 )
-            )
         
         for row in rows:
             # Reconstruct details
@@ -205,7 +211,7 @@ def get_all_properties() -> List[Tuple[PropertyListingDetail, EnvironmentReport]
                 legal_score=row["legal_score"] if "legal_score" in keys and row["legal_score"] is not None else 5.0,
                 certificate_type=row["certificate_type"] if "certificate_type" in keys and row["certificate_type"] else (row["certificate"] or "Unknown"),
                 certificate_score=row["certificate_score"] if "certificate_score" in keys and row["certificate_score"] is not None else 5.0,
-                imb_pbg_verified=bool(row["imb_pbg_verified"]) if "imb_pbg_verified" in keys and row["imb_pbg_verified"] is not None else False,
+                imb_pbg_verified=(row["imb_pbg_verified"] == 1) if "imb_pbg_verified" in keys and row["imb_pbg_verified"] is not None else False,
                 risk_flags=risk_flags,
                 legal_verdict=row["legal_verdict"] if "legal_verdict" in keys and row["legal_verdict"] else ""
             )

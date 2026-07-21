@@ -21,8 +21,13 @@ logger = logging.getLogger(__name__)
 
 class ParsedSearchQuery(BaseModel):
     location: Optional[str] = Field(None, description="Location search query (e.g. 'depok', 'cinere', 'margonda'). If no location is mentioned, leave as null.")
-    max_price: Optional[int] = Field(None, description="Maximum price limit in IDR (Indonesian Rupiah). Convert units like 'Miliar' (M) to 1,000,000,000 and 'Juta' to 1,000,000. E.g. '1.2 M' -> 1200000000. If no price is mentioned, leave as null.")
+    max_price: Optional[int] = Field(None, description="Maximum price limit in IDR (Indonesian Rupiah). Convert units like 'Miliar' (M) to 1,000,000,000 and 'Juta' to 1,000,000. E.g. '1.2 M' -> 1200000000. If no max price is mentioned, leave as null.")
+    min_price: Optional[int] = Field(None, description="Minimum price limit in IDR. Convert similarly. Leave as null if not mentioned.")
+    property_type: Optional[str] = Field(None, description="Property type requested, such as 'rumah', 'apartemen', 'ruko', 'tanah'. Leave null if not specified.")
     min_bedrooms: Optional[int] = Field(None, description="Minimum number of bedrooms requested. If no bedrooms mentioned, leave as null.")
+    min_bathrooms: Optional[int] = Field(None, description="Minimum number of bathrooms requested. If no bathrooms mentioned, leave as null.")
+    min_land_size: Optional[float] = Field(None, description="Minimum land area (luas tanah) in square meters. Leave null if not mentioned.")
+    min_building_size: Optional[float] = Field(None, description="Minimum building area (luas bangunan) in square meters. Leave null if not mentioned.")
     min_overall_score: Optional[float] = Field(None, description="Minimum overall environment or neighborhood score (0-10) requested. E.g. 'bagus' -> 7.0, 'sangat strategis' -> 8.0. If not mentioned, leave as null.")
     prioritize_transit: bool = Field(False, description="True if the user emphasizes close public transportation like KRL stations, bus terminals, toll access, or MRT.")
     prioritize_schools: bool = Field(False, description="True if the user emphasizes schools, education facilities, or universities.")
@@ -39,6 +44,7 @@ class AgentState(TypedDict):
     parsed_query: Optional[ParsedSearchQuery]
     cache_missed: bool
     matching_ids: List[str]
+    recommended_ids: List[str]
     matches: List[Dict[str, Any]]
     response_text: str
 
@@ -97,9 +103,12 @@ class ChatAgent:
 
     def _export_graph_visualization(self):
         try:
-            mermaid_diagram = self.graph.get_graph().draw_mermaid()
             project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
             diag_path = os.path.join(project_root, "graph_architecture.md")
+            if os.path.exists(diag_path):
+                return # Skip if already generated to prevent unnecessary disk I/O on every startup
+            
+            mermaid_diagram = self.graph.get_graph().draw_mermaid()
             with open(diag_path, "w", encoding="utf-8") as f:
                 f.write(f"# Compiled LangGraph Architecture\n\n```mermaid\n{mermaid_diagram}\n```\n")
             logger.info(f"Saved LangGraph architecture diagram to {diag_path}")
@@ -164,8 +173,8 @@ class ChatAgent:
 
         logger.info(f"LangGraph Ingestion Node: CACHE MISS for location '{location}'. Triggering scraper pipeline...")
         try:
-            # Inline ingestion execution for 10 listings on cache miss
-            run_ingestion(location=location, action="jual", prop_type="rumah", limit=10)
+            # Inline ingestion execution for 20 listings on cache miss
+            run_ingestion(location=location, action="jual", prop_type="rumah", limit=20)
         except Exception as e:
             logger.error(f"Failed to run dynamic cache-miss ingestion: {e}")
         return {"cache_missed": True}
@@ -173,8 +182,8 @@ class ChatAgent:
     def query_db_node(self, state: AgentState) -> Dict[str, Any]:
         """Node to retrieve and rank listings matching intent parameters from SQLite."""
         query = state["parsed_query"]
-        matching_ids, matches = self.query_database_for_matches(query)
-        return {"matching_ids": matching_ids, "matches": matches}
+        matching_ids, recommended_ids, matches = self.query_database_for_matches(query)
+        return {"matching_ids": matching_ids, "recommended_ids": recommended_ids, "matches": matches}
 
     def generate_response_node(self, state: AgentState) -> Dict[str, Any]:
         """Node to generate conversational feedback recommendation using Gemini."""
@@ -234,14 +243,29 @@ class ChatAgent:
         SELECT l.*, r.transit_score, r.education_score, r.health_score, r.shopping_score, r.flood_score,
                r.legal_score, r.certificate_type, r.imb_pbg_verified, r.legal_verdict, r.overall_score, r.verdict,
         (
-            (CASE WHEN :p_transit = 1 AND r.transit_score >= 6.0 THEN 2.0 ELSE 0.0 END) +
-            (CASE WHEN :p_schools = 1 AND r.education_score >= 6.0 THEN 2.0 ELSE 0.0 END) +
-            (CASE WHEN :p_health = 1 AND r.health_score >= 6.0 THEN 2.0 ELSE 0.0 END) +
-            (CASE WHEN :p_shopping = 1 AND r.shopping_score >= 6.0 THEN 2.0 ELSE 0.0 END) +
-            (CASE WHEN :r_flood = 1 AND r.flood_score >= 7.0 THEN 3.0 ELSE 0.0 END) +
-            (CASE WHEN :r_shm = 1 AND (LOWER(r.certificate_type) LIKE '%shm%' OR LOWER(l.certificate) LIKE '%shm%') THEN 4.0 ELSE 0.0 END) +
-            (CASE WHEN :r_imb = 1 AND r.imb_pbg_verified = 1 THEN 2.0 ELSE 0.0 END) +
-            (CASE WHEN :p_legal = 1 AND r.legal_score >= 7.0 THEN 3.0 ELSE 0.0 END) +
+            (CASE WHEN :max_price IS NOT NULL AND l.price_numeric <= :max_price THEN 5.0 ELSE 0.0 END) +
+            (CASE WHEN :min_price IS NOT NULL AND l.price_numeric >= :min_price THEN 3.0 ELSE 0.0 END) +
+            (CASE 
+                WHEN :beds IS NOT NULL AND l.bedrooms = :beds THEN 15.0 
+                WHEN :beds IS NOT NULL AND l.bedrooms = :beds + 1 THEN 8.0 
+                WHEN :beds IS NOT NULL AND l.bedrooms = :beds + 2 THEN 3.0 
+                WHEN :beds IS NOT NULL AND l.bedrooms > :beds + 2 THEN -10.0 
+                WHEN :beds IS NOT NULL AND l.bedrooms < :beds THEN -5.0
+                ELSE 0.0 
+            END) +
+            (CASE WHEN :baths IS NOT NULL AND l.bathrooms >= :baths THEN 4.0 ELSE 0.0 END) +
+            (CASE WHEN :land IS NOT NULL AND l.land_size_m2 >= :land THEN 3.0 ELSE 0.0 END) +
+            (CASE WHEN :building IS NOT NULL AND l.building_size_m2 >= :building THEN 3.0 ELSE 0.0 END) +
+            (CASE WHEN :prop_type IS NOT NULL AND LOWER(l.property_type) LIKE '%' || :prop_type || '%' THEN 10.0 ELSE 0.0 END) +
+            (CASE WHEN :score IS NOT NULL AND r.overall_score >= :score THEN 3.0 ELSE 0.0 END) +
+            (CASE WHEN :p_transit = 1 AND r.transit_score >= 6.0 THEN 5.0 ELSE 0.0 END) +
+            (CASE WHEN :p_schools = 1 AND r.education_score >= 6.0 THEN 5.0 ELSE 0.0 END) +
+            (CASE WHEN :p_health = 1 AND r.health_score >= 6.0 THEN 5.0 ELSE 0.0 END) +
+            (CASE WHEN :p_shopping = 1 AND r.shopping_score >= 6.0 THEN 5.0 ELSE 0.0 END) +
+            (CASE WHEN :r_flood = 1 AND r.flood_score >= 7.0 THEN 5.0 ELSE 0.0 END) +
+            (CASE WHEN :r_shm = 1 AND (LOWER(r.certificate_type) LIKE '%shm%' OR LOWER(l.certificate) LIKE '%shm%') THEN 5.0 ELSE 0.0 END) +
+            (CASE WHEN :r_imb = 1 AND r.imb_pbg_verified = 1 THEN 3.0 ELSE 0.0 END) +
+            (CASE WHEN :p_legal = 1 AND r.legal_score >= 7.0 THEN 5.0 ELSE 0.0 END) +
             COALESCE(r.overall_score, 0.0)
         ) AS rank_score
         FROM listings l
@@ -256,7 +280,15 @@ class ChatAgent:
             "r_flood": 1 if query.require_flood_free else 0,
             "r_shm": 1 if query.require_shm else 0,
             "r_imb": 1 if query.require_imb else 0,
-            "p_legal": 1 if query.prioritize_legal else 0
+            "p_legal": 1 if query.prioritize_legal else 0,
+            "max_price": query.max_price,
+            "min_price": query.min_price,
+            "beds": query.min_bedrooms,
+            "baths": query.min_bathrooms,
+            "land": query.min_land_size,
+            "building": query.min_building_size,
+            "prop_type": query.property_type.lower() if query.property_type else None,
+            "score": query.min_overall_score
         }
 
         if query.location:
@@ -280,21 +312,9 @@ class ChatAgent:
             else:
                 sql += " AND (LOWER(l.location) LIKE :loc OR LOWER(l.description) LIKE :loc)"
                 params["loc"] = f"%{loc}%"
-            
-        if query.max_price:
-            sql += " AND l.price_numeric <= :price"
-            params["price"] = query.max_price
-            
-        if query.min_bedrooms:
-            sql += " AND l.bedrooms >= :beds"
-            params["beds"] = query.min_bedrooms
-            
-        if query.min_overall_score:
-            sql += " AND r.overall_score >= :score"
-            params["score"] = query.min_overall_score
 
         # Sort by calculated rank score descending
-        sql += " ORDER BY rank_score DESC LIMIT 20;"
+        sql += " ORDER BY rank_score DESC;"
 
         matching_ids = []
         matching_listings = []
@@ -306,15 +326,20 @@ class ChatAgent:
             
             for row in rows:
                 row_dict = dict(row)
-                matching_ids.append(row_dict["id"])
                 matching_listings.append(row_dict)
+                
+            # All IDs that match the search
+            matching_ids = [row["id"] for row in matching_listings]
+            
+            # Only mark the top 3 as explicitly "Recommended" IDs for the frontend UI
+            recommended_ids = [row["id"] for row in matching_listings[:3]]
                 
         except Exception as e:
             logger.error(f"Error querying matches: {e}")
         finally:
             conn.close()
             
-        return matching_ids, matching_listings
+        return matching_ids, recommended_ids, matching_listings
 
     def generate_chat_response(
         self,
@@ -341,8 +366,10 @@ class ChatAgent:
 
         system_instruction = (
             "You are a helpful Indonesian real estate and legal due diligence assistant. Synthesize a polite, friendly recommendation based "
-            "on the matches found. Focus on explaining WHY these houses match the user's criteria (mentioning legal certificate status (SHM/HGB), "
-            "IMB permit verification, flood safety, schools, or transit convenience based on the scores). Keep it concise, professional, and in Indonesian. "
+            "on the top matches found. Focus on explaining WHY these specific houses are highly recommended and fit the user's criteria best "
+            "(mentioning price, bedrooms, legal certificate status (SHM/HGB), IMB permit verification, flood safety, or transit convenience). "
+            "IMPORTANT: Acknowledge that there are other relevant listings in the same location shown in the results, but explain that they might "
+            "have lower scores or might not perfectly match their strict budget/bedroom preferences. Keep it concise, professional, and in Indonesian. "
             "Write in markdown."
         )
         
@@ -350,8 +377,9 @@ class ChatAgent:
             f"User Prompt: '{user_message}'\n\n"
             f"Parsed Parameters: {parsed_query.model_dump() if parsed_query else None}\n\n"
             f"Cache Missed & Scraped Freshly: {cache_missed}\n\n"
-            f"Top Matches Found:\n{matches_summary or 'No exact matches found.'}\n\n"
-            "Please compose your recommendation message now. If no properties were found, explain nicely and suggest relaxing filters."
+            f"Top {len(matches[:3])} Recommendations (Out of {len(matches)} total relevant listings found in the area):\n"
+            f"{matches_summary or 'No exact matches found.'}\n\n"
+            "Please compose your recommendation message now."
         )
 
         try:
@@ -368,16 +396,17 @@ class ChatAgent:
             logger.error(f"Error generating chat response: {e}")
             return "Maaf, saya sedang mengalami kendala teknis saat menyusun rekomendasi."
 
-    def process_message(self, user_message: str) -> Tuple[str, List[str]]:
+    def process_message(self, user_message: str) -> Tuple[str, List[str], List[str]]:
         """
         Core pipeline function running the compiled LangGraph workflow.
-        Returns: (assistant_response_text, list_of_matching_property_ids)
+        Returns: (assistant_response_text, list_of_matching_property_ids, list_of_recommended_ids)
         """
         initial_state = {
             "user_message": user_message,
             "parsed_query": None,
             "cache_missed": False,
             "matching_ids": [],
+            "recommended_ids": [],
             "matches": [],
             "response_text": ""
         }
@@ -385,8 +414,8 @@ class ChatAgent:
         try:
             logger.info("Executing LangGraph conversational real estate workflow...")
             final_state = self.graph.invoke(initial_state)
-            return final_state["response_text"], final_state["matching_ids"]
+            return final_state["response_text"], final_state["matching_ids"], final_state["recommended_ids"]
         except Exception as e:
             logger.error(f"Error executing LangGraph workflow: {e}")
-            return "Maaf, terjadi kesalahan internal saat memproses pencarian properti.", []
+            return "Maaf, terjadi kesalahan internal saat memproses pencarian properti.", [], []
 

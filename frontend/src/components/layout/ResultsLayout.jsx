@@ -11,7 +11,11 @@ export default function ResultsLayout({
   onInputChange,
   onSendMessage,
   loading = false,
-  onReset
+  onReset,
+  currentPage,
+  totalPages,
+  onPageChange,
+  error
 }) {
   const [selectedProperty, setSelectedProperty] = useState(null);
 
@@ -42,6 +46,10 @@ export default function ResultsLayout({
           onSendMessage={onSendMessage}
           loading={loading}
           onReset={onReset}
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={onPageChange}
+          error={error}
         />
       </div>
 

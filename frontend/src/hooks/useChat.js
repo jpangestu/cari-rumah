@@ -27,7 +27,8 @@ export function useChat() {
       setMessages(prev => [...prev, { 
         sender: 'agent', 
         text: data.response_text,
-        matchingIds: data.matching_ids
+        matchingIds: data.matching_ids,
+        recommendedIds: data.recommended_ids
       }]);
 
       if (onSuccess) onSuccess(data);
