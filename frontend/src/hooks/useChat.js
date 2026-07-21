@@ -36,7 +36,7 @@ export function useChat() {
       console.error(err);
       setMessages(prev => [...prev, { 
         sender: 'agent', 
-        text: 'Maaf, saya mengalami kegagalan teknis saat menghubungkan ke server agen. Pastikan backend server Anda aktif.'
+        text: 'Maaf, saya mengalami kegagalan teknis saat menghubungkan ke server agen.'
       }]);
     } finally {
       setLoading(false);

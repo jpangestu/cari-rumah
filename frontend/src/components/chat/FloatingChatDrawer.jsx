@@ -53,7 +53,7 @@ export default function FloatingChatDrawer({
             <Bot size={18} />
           </div>
           <div className="chat-header-text">
-            <span className="chat-title">Asisten AI LangGraph</span>
+            <span className="chat-title">Asisten AI</span>
             <span className="chat-subtitle">
               {loading
                 ? "Agen sedang menganalisis..."
