@@ -1,4 +1,4 @@
-# 99.co Property Finder & Neighborhood Intelligence Agent
+# Cari Rumah
 
 An AI-powered, multi-agent property finding system and interactive web dashboard. The application scrapes property listings from **99.co/id**, pinpoints exact geographical coordinates via geocoded trilateration, scores neighborhood environment quality (public transit, healthcare, schools, shopping, and flood safety), performs automated legal due diligence (certificate types, IMB/PBG permits, and risk red flags), and exposes a conversational search assistant powered by **LangGraph** and **Google Gemini**.
 
@@ -10,7 +10,9 @@ An AI-powered, multi-agent property finding system and interactive web dashboard
 house_finder/
 ├── frontend/                   # Vite + React SPA Web Application
 │   ├── src/
-│   │   ├── App.jsx             # Split-screen UI (Chat + Leaflet map + Legal & Flood Scorecard drawer)
+│   │   ├── components/         # Modular UI components (chat, map, sidebar, drawer, layout)
+│   │   ├── hooks/              # Custom state hooks (useChat, useMap, useProperties)
+│   │   ├── App.jsx             # Main Application Root
 │   │   ├── index.css           # Solid dark theme styles, Leaflet overrides, neon scorebars & badges
 │   │   └── main.jsx
 │   ├── index.html              # SEO metadata & document root
@@ -47,7 +49,7 @@ house_finder/
 
 ## 🤖 Multi-Agent Pipeline Components
 
-1. **Scraper Agent (`src/scraper/`)**: Uses Playwright in headful mode (`headless=False`) to pass Cloudflare Turnstile verification. Bypasses raw HTML DOM parsing and extracts the static `<script id="__NEXT_DATA__">` JSON hydration block directly, parsing nested CDN image URLs (`media_info`) and POIs.
+1. **Scraper Agent (`src/scraper/`)**: Uses Playwright in optimized headless mode (`headless=True`) to pass Cloudflare Turnstile verification efficiently. Bypasses raw HTML DOM parsing and extracts the static `<script id="__NEXT_DATA__">` JSON hydration block directly, parsing nested CDN image URLs (`media_info`) and POIs.
 2. **Location Pinpointer Agent (`src/agents/location_pinpointer.py`)**: Resolves obfuscated listing location pins using a geocoded **Hill-Climbing / Coordinate Descent** trilateration algorithm. Geocodes nearby landmark names via Geoapify and minimizes squared distance errors.
 3. **Amenities Agent (`src/agents/amenities_agent.py`)**: Evaluates surrounding points of interest (POIs) using distance threshold interpolation for Transit, Healthcare, Schools, and Shopping convenience.
 4. **Flood Safety Agent (`src/agents/flood_agent.py`)**: Evaluates flood risk using a multi-factor check: regional historical flood databases (Jakarta, Depok, Bogor, Bekasi, Tangerang), Geoapify Places waterway proximity within 250m, and text marketing claim cross-verification.
@@ -56,13 +58,14 @@ house_finder/
    - **Building License Verification**: Checks for explicit mentions of **IMB** or **PBG** permits.
    - **Legal Red Flag Scanner**: Scans for legal risks including bank auctions (`lelang`, `kpknl`), inheritance disputes (`sengketa waris`), unofficial credit transfers (`over kredit`), and zoning restrictions (`jalur hijau`, `sempadan`).
 6. **Environment Coordinator (`src/agents/environment_coordinator.py`)**: Aggregates amenities, safety, and legal ratings into a weighted 0-10 overall score (Legal 25%, Flood 20%, Transit 20%, Healthcare 15%, Education 10%, Shopping 10%) and generates an Indonesian summary verdict.
-7. **Conversational LangGraph Agent (`src/agents/chat_agent.py`)**: Manages search intent parsing (using Gemini Structured Outputs with `require_shm`, `require_imb`, and `prioritize_legal` fields), conditional cache checks, dynamic cache-miss scraping, and SQL ranking queries via a stateful **LangGraph** workflow.
+7. **Conversational LangGraph Agent (`src/agents/chat_agent.py`)**: Manages search intent parsing (using Gemini Structured Outputs with `require_shm`, `require_imb`, and `prioritize_legal` fields), cache checks, and SQL ranking queries via a stateful **LangGraph** workflow. (Optimized as a retrieval agent for low-memory Render deployments using a pre-populated SQLite DB).
 
 ---
 
 ## 🎨 Interactive Dashboard & Due Diligence UI
 
 The split-screen React dashboard (`frontend/src/App.jsx`) includes:
+
 - **Interactive Leaflet Map**: Displays property markers with neon pulses for agent recommendations.
 - **Legal Scorecard Drawer**:
   - **Purple Legal Progress Bar** (`legal_score`).
@@ -81,22 +84,26 @@ The split-screen React dashboard (`frontend/src/App.jsx`) includes:
 ## 🚀 Setup & Installation
 
 ### Prerequisites
-* [Miniconda](https://docs.anaconda.com/free/miniconda/) or Anaconda
-* Node.js (v18+) & npm
+
+- [Miniconda](https://docs.anaconda.com/free/miniconda/) or Anaconda
+- Node.js (v18+) & npm
 
 ### 1. Environment & Python Dependencies
 
 1. **Activate the Conda Environment:**
+
    ```bash
    conda activate house-finder
    ```
 
 2. **Install Python Packages:**
+
    ```bash
    pip install -r requirements.txt
    ```
 
 3. **Install Playwright Browsers:**
+
    ```bash
    playwright install chromium
    ```
@@ -111,6 +118,7 @@ The split-screen React dashboard (`frontend/src/App.jsx`) includes:
 ### 2. Frontend Dependencies
 
 Navigate to the `frontend` directory and install npm packages:
+
 ```bash
 cd frontend
 npm install
@@ -123,13 +131,16 @@ npm install
 ### Option A: Interactive Web Interface (Recommended)
 
 1. **Start the FastAPI Backend Server (Terminal 1):**
+
    ```bash
    conda activate house-finder
    python -m src.server
    ```
-   *The backend runs at `http://127.0.0.1:8000`.*
+
+   _The backend runs at `http://127.0.0.1:8000`._
 
 2. **Start the React Frontend Dev Server (Terminal 2):**
+
    ```bash
    cd frontend
    npm run dev
@@ -141,19 +152,21 @@ npm install
 
 ### Option B: Command Line Tools
 
-* **Run the Pipeline Demo:**
+- **Run the Pipeline Demo:**
   Executes search, details extraction, location pinpointing, flood, and legal scoring for sample listings:
+
   ```bash
   python -m src.index
   ```
 
-* **Ingest Listings into Local Database:**
+- **Ingest Listings into Local Database:**
   Scrapes, scores, and caches property listings for a target location:
+
   ```bash
   python -m src.ingest depok --limit 10 --action jual --type rumah
   ```
 
-* **Inspect Cached Database Listings:**
+- **Inspect Cached Database Listings:**
   ```bash
   python -m src.ingest --query-db
   ```
@@ -162,7 +175,7 @@ npm install
 
 ## 🛠️ Key Design Decisions
 
-* **Cloudflare Turnstile Evasion:** Running Playwright in headful mode (`headless=False`) lets the browser naturally pass validation challenges.
-* **Direct JSON Hydration & Media Parsing:** We extract the `<script id="__NEXT_DATA__">` block, parsing nested `media_info` image URLs, coordinates (`location_pin`), and landmark distance arrays (`poiData`).
-* **LangGraph Flow Control:** Conversational search uses explicit graph nodes and conditional router logic (`should_scrape`), keeping execution stateful, modular, and easy to inspect.
-* **No-Dependency Leaflet Integration:** The React frontend controls Leaflet.js directly via reference hooks (`useRef`), ensuring reliable marker rendering, neon pulses, and pin selection.
+- **Cloudflare Turnstile Evasion:** Running Playwright in optimized headless mode with specific flags (`--disable-blink-features=AutomationControlled`, etc.) allows the browser to bypass validation challenges naturally while minimizing memory footprint.
+- **Direct JSON Hydration & Media Parsing:** We extract the `<script id="__NEXT_DATA__">` block, parsing nested `media_info` image URLs, coordinates (`location_pin`), and landmark distance arrays (`poiData`).
+- **LangGraph Flow Control:** Conversational search uses explicit graph nodes, keeping execution stateful, modular, and easy to inspect. It relies on a pre-populated SQLite DB cache to run efficiently within free-tier limits.
+- **No-Dependency Leaflet Integration:** The React frontend controls Leaflet.js directly via reference hooks (`useRef`), ensuring reliable marker rendering, neon pulses, and pin selection.
