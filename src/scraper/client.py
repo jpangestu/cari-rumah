@@ -9,7 +9,7 @@ def fetch_page_data(
     url: str,
     wait_selector: Optional[str] = None,
     timeout_ms: int = 30000,
-    headless: bool = False,
+    headless: bool = True,
     browser_context: Optional[Any] = None
 ) -> Dict[str, Any]:
     """

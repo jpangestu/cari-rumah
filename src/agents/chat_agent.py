@@ -68,7 +68,6 @@ class ChatAgent:
         # Define Nodes
         workflow.add_node("parse_intent_node", self.parse_intent_node)
         workflow.add_node("check_cache_node", self.check_cache_node)
-        workflow.add_node("ingest_listings_node", self.ingest_listings_node)
         workflow.add_node("query_db_node", self.query_db_node)
         workflow.add_node("generate_response_node", self.generate_response_node)
         
@@ -76,18 +75,8 @@ class ChatAgent:
         workflow.add_edge(START, "parse_intent_node")
         workflow.add_edge("parse_intent_node", "check_cache_node")
         
-        # Add conditional transitions from check_cache_node
-        workflow.add_conditional_edges(
-            "check_cache_node",
-            self.should_scrape,
-            {
-                "ingest_listings_node": "ingest_listings_node",
-                "query_db_node": "query_db_node"
-            }
-        )
-        
-        # ingest_listings_node -> query_db_node
-        workflow.add_edge("ingest_listings_node", "query_db_node")
+        # Directly route to query_db_node (Disables dynamic scraping on Render to save memory)
+        workflow.add_edge("check_cache_node", "query_db_node")
         
         # query_db_node -> generate_response_node
         workflow.add_edge("query_db_node", "generate_response_node")
@@ -369,7 +358,9 @@ class ChatAgent:
             "on the top matches found. Focus on explaining WHY these specific houses are highly recommended and fit the user's criteria best "
             "(mentioning price, bedrooms, legal certificate status (SHM/HGB), IMB permit verification, flood safety, or transit convenience). "
             "IMPORTANT: Acknowledge that there are other relevant listings in the same location shown in the results, but explain that they might "
-            "have lower scores or might not perfectly match their strict budget/bedroom preferences. Keep it concise, professional, and in Indonesian. "
+            "have lower scores or might not perfectly match their strict budget/bedroom preferences. "
+            "If no matches are found (or if cache is missed), politely explain that currently our database only covers Jakarta (Utara, Selatan, Pusat, Timur, Barat), Bogor, Depok, Tangerang, and Bekasi (Jabodetabek in short) and recommend they search in those areas instead. "
+            "Keep it concise, professional, and in Indonesian. "
             "Write in markdown."
         )
         

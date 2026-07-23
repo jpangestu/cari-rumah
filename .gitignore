@@ -6,7 +6,8 @@
 # Database Files & Local Caches
 *.db
 *.sqlite3
-house_finder.db
+# house_finder.db
+!house_finder.db
 
 # Python
 __pycache__/

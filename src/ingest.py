@@ -62,7 +62,7 @@ def run_ingestion(location: str, action: str, prop_type: str, limit: int):
     pinpointer = LocationPinpointerAgent()
     coordinator = EnvironmentCoordinator()
     
-    with NineNineCoScraperAgent(headless=False) as scraper:
+    with NineNineCoScraperAgent(headless=True) as scraper:
         page = 1
         ingested_count = 0
         

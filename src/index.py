@@ -17,7 +17,7 @@ def main():
     print("=" * 60)
     
     # 1. Scraper Node
-    agent = NineNineCoScraperAgent(headless=False)
+    agent = NineNineCoScraperAgent(headless=True)
     try:
         # Test query: Jual Rumah in Bogor
         location = "bogor"

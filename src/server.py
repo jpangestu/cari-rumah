@@ -2,6 +2,9 @@ import os
 import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import HTMLResponse, FileResponse
+import os
 from pydantic import BaseModel
 from src.database.repository import get_all_properties
 from src.database.db import initialize_database
@@ -117,6 +120,31 @@ def get_root():
             "POST /api/chat": "Conversational search route forwarding queries to Gemini agent router"
         }
     }
+
+# Serve built frontend static files (placed AFTER all /api routes)
+frontend_dist = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
+
+if os.path.isdir(frontend_dist):
+    app.mount(
+        "/assets",
+        StaticFiles(directory=os.path.join(frontend_dist, "assets")),
+        name="assets"
+    )
+
+    @app.get("/{full_path:path}")
+    def serve_frontend(full_path: str):
+        # 1. Check if an explicit static file exists in dist/ (e.g., favicon.ico, logo.png)
+        file_path = os.path.join(frontend_dist, full_path)
+        if full_path and os.path.isfile(file_path):
+            return FileResponse(file_path)
+
+        # 2. Fallback to index.html for React Router client-side routes
+        index_path = os.path.join(frontend_dist, "index.html")
+        if os.path.isfile(index_path):
+            with open(index_path, "r", encoding="utf-8") as f:
+                return HTMLResponse(content=f.read())
+
+        return HTMLResponse("Frontend not built yet", status_code=404)
 
 if __name__ == "__main__":
     uvicorn.run("src.server:app", host="127.0.0.1", port=8000, reload=True)
