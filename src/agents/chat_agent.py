@@ -37,6 +37,7 @@ class ParsedSearchQuery(BaseModel):
     require_shm: bool = Field(False, description="True if the user explicitly demands SHM (Sertifikat Hak Milik).")
     require_imb: bool = Field(False, description="True if the user explicitly demands verified IMB / PBG building permit.")
     prioritize_legal: bool = Field(False, description="True if the user emphasizes clear legal status, SHM certificate, or KPR-ready documentation.")
+    specific_poi: Optional[str] = Field(None, description="A specific point of interest or public place the user wants to be near, such as 'stasiun', 'mrt', 'mall', 'rumah sakit', 'bandara', 'sekolah', 'tol'. Leave null if not mentioned.")
 
 # Define LangGraph State Schema
 class AgentState(TypedDict):
@@ -291,16 +292,27 @@ class ChatAgent:
             }
             loc = location_map.get(loc, loc)
 
-            # Check if properties physically located in this area exist in DB
-            cursor.execute("SELECT COUNT(*) FROM listings WHERE LOWER(location) LIKE ?;", (f"%{loc}%",))
-            exact_loc_count = cursor.fetchone()[0]
+            sql += " AND LOWER(l.location) LIKE :loc"
+            params["loc"] = f"%{loc}%"
 
-            if exact_loc_count > 0:
-                sql += " AND LOWER(l.location) LIKE :loc"
-                params["loc"] = f"%{loc}%"
-            else:
-                sql += " AND (LOWER(l.location) LIKE :loc OR LOWER(l.description) LIKE :loc)"
-                params["loc"] = f"%{loc}%"
+        # Apply hard filters to avoid returning results out of budget or required specs
+        if query.max_price is not None:
+            sql += " AND l.price_numeric <= :max_price"
+        if query.min_price is not None:
+            sql += " AND l.price_numeric >= :min_price"
+        if query.property_type is not None:
+            sql += " AND LOWER(l.property_type) LIKE '%' || :prop_type || '%'"
+        if query.min_bedrooms is not None:
+            sql += " AND l.bedrooms >= :beds"
+        if query.min_bathrooms is not None:
+            sql += " AND l.bathrooms >= :baths"
+        if query.min_land_size is not None:
+            sql += " AND l.land_size_m2 >= :land"
+        if query.min_building_size is not None:
+            sql += " AND l.building_size_m2 >= :building"
+        if query.specific_poi is not None:
+            sql += " AND EXISTS (SELECT 1 FROM nearby_places np WHERE np.listing_id = l.id AND (LOWER(np.name) LIKE :poi OR LOWER(np.category) LIKE :poi))"
+            params["poi"] = f"%{query.specific_poi.strip().lower()}%"
 
         # Sort by calculated rank score descending
         sql += " ORDER BY rank_score DESC;"

@@ -16,7 +16,7 @@ const prompts = [
   },
   {
     icon: Home,
-    text: "Rumah 3 kamar dekat sekolah dan rumah sakit di Jakarta Barat",
+    text: "Rumah 3 kamar dekat sekolah di Jakarta Barat di bawah 5 Miliar",
   },
 ];
 
